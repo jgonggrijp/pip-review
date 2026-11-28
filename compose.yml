@@ -2,7 +2,12 @@ services:
   py27:
     image: python:2.7
     volumes:
-      - ./:/usr/src/pip-review
+      - ./pip_review:/usr/src/pip-review/pip_review
+      - ./tests:/usr/src/pip-review/tests
+      - ./README.rst:/usr/src/pip-review/README.rst
+      - ./run-tests-OCI.sh:/usr/src/pip-review/run-tests-OCI.sh
+      - ./run-tests.sh:/usr/src/pip-review/run-tests.sh
+      - ./setup.py:/usr/src/pip-review/setup.py
     working_dir: /usr/src/pip-review
     command: ./run-tests-OCI.sh
   py34:
