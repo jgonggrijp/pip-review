@@ -1,19 +1,23 @@
 services:
-  py27: &py
+  py27:
     image: python:2.7
     volumes:
       - ./:/usr/src/pip-review
     working_dir: /usr/src/pip-review
     command: ./run-tests-OCI.sh
   py34:
-    <<: *py
+    extends:
+      service: py27
     image: python:3.4
   py36:
-    <<: *py
+    extends:
+      service: py27
     image: python:3.6
   py310:
-    <<: *py
+    extends:
+      service: py27
     image: python:3.10
   py314:
-    <<: *py
+    extends:
+      service: py27
     image: python:3.14
