@@ -141,11 +141,15 @@ To test under all (supported) Python versions:
 
     $ tox
 
-*Or*, if you have Podman or Docker installed:
+*Or*, if you have Podman or Docker installed (the
+``--abort-on-container-failure`` flag ensures that if any of the
+tests fail, the whole ``compose up`` command also gets a nonzero exit
+status):
 
 .. code:: console
 
-    $ docker compose up    # (or podman compose up)
+    $ docker compose up --abort-on-container-failure
+    $ # (or podman compose up --abort-on-container-failure)
     $ # wait for all tests to complete
     $ docker compose down  # (or podman compose down)
 
