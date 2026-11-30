@@ -220,7 +220,7 @@ def outdated_with(mocker):
     def run(pip_version, output, uv=False):
         mocker.patch.object(pr.pip, '__version__', pip_version)
         fake = mocker.patch.object(pr, 'check_output', return_value=output)
-        packages = pr.get_outdated_packages(['--user'], uv=uv)
+        packages = pr.get_outdated_packages(['--user'], uv)
         return packages, fake.call_args[0][0]
     return run
 
@@ -258,7 +258,7 @@ def test_very_old_pip_has_no_version_check_flag(outdated_with):
 def test_uv_lists_with_uv_pip_and_json(outdated_with):
     packages, command = outdated_with(
         '8.1.2', b'[{"name": "a", "version": "1", "latest_version": "2"}]',
-        uv=True)
+        True)
     assert packages[0]['latest_version'] == '2'
     assert command == pr.UV_CMD + [
         'list', '--outdated', '--user', '--format=json']
@@ -291,7 +291,7 @@ def test_single_install_of_all_packages(pip_calls):
 def test_uv_installs_with_uv_pip(mocker, monkeypatch, tmpdir):
     monkeypatch.chdir(str(tmpdir))
     call = mocker.patch.object(pr.subprocess, 'call')
-    pr.update_packages(PACKAGES, ['--system'], False, False, uv=True)
+    pr.update_packages(PACKAGES, ['--system'], False, False, True)
     assert call.call_args[0][0] == pr.UV_CMD + [
         'install', '-U', '--system', 'a', 'b']
 
@@ -427,7 +427,7 @@ def run_main(mocker, monkeypatch):
 def test_main_passes_uv_on(run_main):
     result = run_main('--uv', '--auto')
     result.get.assert_called_once_with([], True)
-    result.update.assert_called_once_with(OUTDATED, [], False, False, uv=True)
+    result.update.assert_called_once_with(OUTDATED, [], False, False, True)
 
 
 def test_main_up_to_date(run_main):
@@ -470,7 +470,7 @@ def test_main_preview_shows_table_then_lists(run_main):
 def test_main_auto_installs_everything(run_main):
     result = run_main('--auto')
     result.update.assert_called_once_with(
-        OUTDATED, [], False, False, uv=False)
+        OUTDATED, [], False, False, False)
 
 
 def test_main_auto_passes_options_through(run_main):
@@ -482,13 +482,13 @@ def test_main_auto_passes_options_through(run_main):
     result.get.assert_called_once_with(
         ['--user', '--not-required'], False)
     result.update.assert_called_once_with(
-        OUTDATED, ['--user', '--force-reinstall'], True, True, uv=False)
+        OUTDATED, ['--user', '--force-reinstall'], True, True, False)
 
 
 def test_main_interactive_installs_selected_only(run_main):
     result = run_main('--interactive', answers=['y', 'n'])
     result.update.assert_called_once_with(
-        OUTDATED[:1], [], False, False, uv=False)
+        OUTDATED[:1], [], False, False, False)
 
 
 def test_main_interactive_answer_all(run_main):
@@ -497,7 +497,7 @@ def test_main_interactive_answer_all(run_main):
     # needs one answer per package.
     result = run_main('-i', answers=['a', 'a'])
     result.update.assert_called_once_with(
-        OUTDATED, [], False, False, uv=False)
+        OUTDATED, [], False, False, False)
 
 
 def test_main_interactive_nothing_selected(run_main):

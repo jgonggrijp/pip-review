@@ -254,21 +254,22 @@ def parse_legacy(pip_output):
 
 
 def get_outdated_packages(forwarded, uv=False):
+    extra = []
     if uv:
         # uv has no pip version check and always supports JSON output.
-        command = UV_CMD + ['list', '--outdated'] + forwarded
+        tool = UV_CMD
         use_json = True
     else:
-        command = PIP_CMD + ['list', '--outdated'] + forwarded
+        tool = PIP_CMD
         pip_version = version.parse(pip.__version__)
         if pip_version >= version.parse('6.0'):
-            command.append('--disable-pip-version-check')
+            extra.append('--disable-pip-version-check')
         use_json = pip_version > version.parse('9.0')
+    command = tool + ['list', '--outdated'] + forwarded + extra
     if use_json:
         command.append('--format=json')
-        return json.loads(check_output(command).decode('utf-8'))
-    output = check_output(command).decode('utf-8').strip()
-    return parse_legacy(output)
+    output = check_output(command).decode('utf-8')
+    return json.loads(output) if use_json else parse_legacy(output.strip())
 
 # Next two functions describe how to collect data for the
 # table. Note how they are not concerned with columns widths.
@@ -318,7 +319,7 @@ def main():
     if args.auto:
         update_packages(
             outdated, install_args, args.continue_on_fail,
-            args.freeze_outdated_packages, uv=args.uv)
+            args.freeze_outdated_packages, args.uv)
         return
     if args.raw:
         for pkg in outdated:
@@ -337,7 +338,7 @@ def main():
     if selected:
         update_packages(
             selected, install_args, args.continue_on_fail,
-            args.freeze_outdated_packages, uv=args.uv)
+            args.freeze_outdated_packages, args.uv)
 
 
 if __name__ == '__main__':
