@@ -370,6 +370,9 @@ def main():
             url = changelog_url(info.get('project_urls'))
             if url:
                 logger.info('  changelog: {0}'.format(url))
+            else:
+                logger.debug('No changelog link found for {0}=={1}'.format(
+                    pkg['name'], pkg['latest_version']))
         if args.interactive:
             answer = ask_to_install()
             if answer in ['y', 'a']:

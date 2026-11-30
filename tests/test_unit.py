@@ -548,6 +548,20 @@ def test_main_changelog_lists_links(run_main, mocker):
         mocker.call('alpha', '2.0'), mocker.call('beta-longer', '0.2')]
 
 
+def test_main_changelog_reports_missing_link_when_verbose(run_main, mocker):
+    mocker.patch.object(pr, 'get_pypi_info', side_effect=[
+        {'project_urls': {'Changelog': 'https://cl.example/alpha'}}, {}])
+    result = run_main('--verbose', '--changelog')
+    # only the update without a link is mentioned, and only as debug output
+    result.logger.debug.assert_called_once_with(
+        'No changelog link found for beta-longer==0.2')
+    assert result.lines == [
+        'alpha==2.0 is available (you have 1.0)',
+        '  changelog: https://cl.example/alpha',
+        'beta-longer==0.2 is available (you have 0.1.dev1)',
+    ]
+
+
 def test_main_without_changelog_does_no_lookups(run_main, mocker):
     lookup = mocker.patch.object(pr, 'get_pypi_info')
     run_main('-i', answers=['n', 'n'])
