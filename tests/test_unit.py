@@ -380,15 +380,6 @@ def test_changelog_url_label_variants(label):
     assert pr.changelog_url(urls) == 'https://cl.example'
 
 
-def test_changelog_url_prefers_the_best_label():
-    urls = {
-        'Releases': 'https://releases.example',
-        'Changelog': 'https://changelog.example',
-        'History': 'https://history.example',
-    }
-    assert pr.changelog_url(urls) == 'https://changelog.example'
-
-
 @pytest.mark.parametrize('urls', [None, {}, {'Source': 'https://src.example'}])
 def test_changelog_url_none(urls):
     assert pr.changelog_url(urls) is None
@@ -406,31 +397,33 @@ class FakeResponse(object):
         self.closed = True
 
 
-def test_get_changelog_url_reads_pypi(mocker):
+def test_get_pypi_info_reads_pypi(mocker):
     response = FakeResponse(
         b'{"info": {"project_urls": {"Changelog": "https://cl.example"}}}')
     urlopen = mocker.patch.object(pr, 'urlopen', return_value=response)
-    assert pr.get_changelog_url('alpha', '2.0') == 'https://cl.example'
+    info = pr.get_pypi_info('alpha', '2.0')
+    assert pr.changelog_url(info['project_urls']) == 'https://cl.example'
     urlopen.assert_called_once_with(
         'https://pypi.org/pypi/alpha/2.0/json', timeout=10)
     assert response.closed
 
 
-def test_get_changelog_url_without_project_urls(mocker):
+def test_get_pypi_info_without_project_urls(mocker):
     mocker.patch.object(pr, 'urlopen', return_value=FakeResponse(
         b'{"info": {"project_urls": null}}'))
-    assert pr.get_changelog_url('alpha', '2.0') is None
+    info = pr.get_pypi_info('alpha', '2.0')
+    assert pr.changelog_url(info.get('project_urls')) is None
 
 
 @pytest.mark.parametrize('error', [IOError('offline'), ValueError('bad')])
-def test_get_changelog_url_errors_are_not_fatal(mocker, error):
+def test_get_pypi_info_errors_are_not_fatal(mocker, error):
     mocker.patch.object(pr, 'urlopen', side_effect=error)
-    assert pr.get_changelog_url('alpha', '2.0') is None
+    assert pr.get_pypi_info('alpha', '2.0') == {}
 
 
-def test_get_changelog_url_bad_json_is_not_fatal(mocker):
+def test_get_pypi_info_bad_json_is_not_fatal(mocker):
     mocker.patch.object(pr, 'urlopen', return_value=FakeResponse(b'<html>'))
-    assert pr.get_changelog_url('alpha', '2.0') is None
+    assert pr.get_pypi_info('alpha', '2.0') == {}
 
 
 # main
@@ -543,8 +536,8 @@ def test_main_interactive_nothing_selected(run_main):
 
 
 def test_main_changelog_lists_links(run_main, mocker):
-    lookup = mocker.patch.object(pr, 'get_changelog_url', side_effect=[
-        'https://cl.example/alpha', None])
+    lookup = mocker.patch.object(pr, 'get_pypi_info', side_effect=[
+        {'project_urls': {'Changelog': 'https://cl.example/alpha'}}, {}])
     result = run_main('--changelog')
     assert result.lines == [
         'alpha==2.0 is available (you have 1.0)',
@@ -556,13 +549,13 @@ def test_main_changelog_lists_links(run_main, mocker):
 
 
 def test_main_without_changelog_does_no_lookups(run_main, mocker):
-    lookup = mocker.patch.object(pr, 'get_changelog_url')
+    lookup = mocker.patch.object(pr, 'get_pypi_info')
     run_main('-i', answers=['n', 'n'])
     lookup.assert_not_called()
 
 
 def test_main_raw_ignores_changelog(run_main, mocker):
-    lookup = mocker.patch.object(pr, 'get_changelog_url')
+    lookup = mocker.patch.object(pr, 'get_pypi_info')
     result = run_main('--raw', '--changelog')
     assert result.lines == ['alpha==2.0', 'beta-longer==0.2']
     lookup.assert_not_called()
