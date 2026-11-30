@@ -261,7 +261,7 @@ def test_uv_lists_with_uv_pip_and_json(outdated_with):
         uv=True)
     assert packages[0]['latest_version'] == '2'
     assert command == pr.UV_CMD + [
-        'list', '--outdated', '--format=json', '--user']
+        'list', '--outdated', '--user', '--format=json']
 
 
 # update_packages
@@ -426,7 +426,7 @@ def run_main(mocker, monkeypatch):
 
 def test_main_passes_uv_on(run_main):
     result = run_main('--uv', '--auto')
-    result.get.assert_called_once_with([], uv=True)
+    result.get.assert_called_once_with([], True)
     result.update.assert_called_once_with(OUTDATED, [], False, False, uv=True)
 
 
@@ -480,7 +480,7 @@ def test_main_auto_passes_options_through(run_main):
     # install-only options do not reach `pip list`, list-only ones do not
     # reach `pip install`
     result.get.assert_called_once_with(
-        ['--user', '--not-required'], uv=False)
+        ['--user', '--not-required'], False)
     result.update.assert_called_once_with(
         OUTDATED, ['--user', '--force-reinstall'], True, True, uv=False)
 

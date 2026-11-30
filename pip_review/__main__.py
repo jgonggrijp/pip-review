@@ -256,21 +256,19 @@ def parse_legacy(pip_output):
 def get_outdated_packages(forwarded, uv=False):
     if uv:
         # uv has no pip version check and always supports JSON output.
-        command = UV_CMD + ['list', '--outdated', '--format=json'] + forwarded
-        return json.loads(check_output(command).decode('utf-8'))
-    command = PIP_CMD + ['list', '--outdated'] + forwarded
-    pip_version = version.parse(pip.__version__)
-    if pip_version >= version.parse('6.0'):
-        command.append('--disable-pip-version-check')
-    if pip_version > version.parse('9.0'):
-        command.append('--format=json')
-        output = check_output(command).decode('utf-8')
-        packages = json.loads(output)
-        return packages
+        command = UV_CMD + ['list', '--outdated'] + forwarded
+        use_json = True
     else:
-        output = check_output(command).decode('utf-8').strip()
-        packages = parse_legacy(output)
-        return packages
+        command = PIP_CMD + ['list', '--outdated'] + forwarded
+        pip_version = version.parse(pip.__version__)
+        if pip_version >= version.parse('6.0'):
+            command.append('--disable-pip-version-check')
+        use_json = pip_version > version.parse('9.0')
+    if use_json:
+        command.append('--format=json')
+        return json.loads(check_output(command).decode('utf-8'))
+    output = check_output(command).decode('utf-8').strip()
+    return parse_legacy(output)
 
 # Next two functions describe how to collect data for the
 # table. Note how they are not concerned with columns widths.
@@ -309,7 +307,7 @@ def main():
     if args.raw and args.interactive:
         raise SystemExit('--raw and --interactive cannot be used together')
 
-    outdated = get_outdated_packages(list_args, uv=args.uv)
+    outdated = get_outdated_packages(list_args, args.uv)
     if not outdated and not args.raw:
         logger.info('Everything up-to-date')
         return
