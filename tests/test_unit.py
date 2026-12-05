@@ -245,9 +245,11 @@ def test_legacy_pip_parses_text(outdated_with):
     assert '--format=json' not in command
 
 
-def test_pip_9_exactly_is_still_legacy(outdated_with):
-    _, command = outdated_with('9.0', b'')
-    assert '--format=json' not in command
+def test_pip_9_exactly_uses_json(outdated_with):
+    packages, command = outdated_with(
+        '9.0.0', b'[{"name": "a", "version": "1", "latest_version": "2"}]')
+    assert packages == [{'name': 'a', 'version': '1', 'latest_version': '2'}]
+    assert '--format=json' in command
 
 
 def test_very_old_pip_has_no_version_check_flag(outdated_with):
