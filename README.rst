@@ -107,7 +107,7 @@ Alternatively, this option can be specified in ``pip.conf``, e.g.:
     $ cat ~/.config/pip/pip.conf
     [global]
     constraint = /home/username/constraints.txt
-    
+
 * Windows:
 
 .. code:: console
@@ -153,6 +153,23 @@ To test under all (supported) Python versions:
 .. code:: console
 
     $ tox
+
+*Or*, if you have Podman or Docker installed:
+
+.. code:: console
+
+    $ docker compose up    # (or podman compose up)
+    $ # wait for all tests to complete
+    $ docker compose down  # (or podman compose down)
+
+There are two possible variations on the ``compose up`` command:
+
+- with ``-d``, the test run detaches from your terminal;
+- with ``--abort-on-container-failure`` (which cannot be combined with
+  ``-d``), the exit status of the whole run will reflect whether any
+  tests failed in any of the tested Python versions. Do keep in mind
+  that a failing test can cause other tests to be aborted in this
+  case.
 
 The tests run quite slow, since they actually interact with PyPI, which
 involves downloading packages, etc.  So please be patient.
