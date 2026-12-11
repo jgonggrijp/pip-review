@@ -270,7 +270,7 @@ def get_outdated_packages(forwarded):
     pip_version = version.parse(pip.__version__)
     if pip_version >= version.parse('6.0'):
         command.append('--disable-pip-version-check')
-    if pip_version > version.parse('9.0'):
+    if pip_version >= version.parse('9.0'):
         command.append('--format=json')
         output = check_output(command).decode('utf-8')
         packages = json.loads(output)
