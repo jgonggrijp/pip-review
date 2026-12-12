@@ -78,6 +78,7 @@ INSTALL_ONLY = {
 
 # command that sets up the pip module of the current Python interpreter
 PIP_CMD = [sys.executable, '-m', 'pip']
+UV_CMD = ['uv', 'pip']
 
 # nicer headings for the columns in the oudated package table
 COLUMNS = {
@@ -133,6 +134,9 @@ def parse_args():
     parser.add_argument(
         '--freeze-outdated-packages', action='store_true', default=False,
         help='Freeze all outdated packages to "requirements.txt" before upgrading them')
+    parser.add_argument(
+        '--uv', action='store_true', default=False,
+        help='Use "uv pip" instead of pip to list and install updates')
     parser.add_argument(
         '--preview', '-p', action='store_true', default=False,
         help='Preview update target list before execution')
@@ -222,8 +226,11 @@ class InteractiveAsker(object):
 ask_to_install = partial(InteractiveAsker().ask, prompt='Upgrade now?')
 
 
-def update_packages(packages, forwarded, continue_on_fail, freeze_outdated_packages):
-    upgrade_cmd = PIP_CMD + ['install', '-U'] + forwarded
+def update_packages(
+        packages, forwarded, continue_on_fail, freeze_outdated_packages,
+        uv=False):
+    tool = UV_CMD if uv else PIP_CMD
+    upgrade_cmd = tool + ['install', '-U'] + forwarded
 
     if freeze_outdated_packages:
         with open('requirements.txt', 'w') as f:
@@ -265,20 +272,23 @@ def parse_legacy(pip_output):
     return packages
 
 
-def get_outdated_packages(forwarded):
-    command = PIP_CMD + ['list', '--outdated'] + forwarded
-    pip_version = version.parse(pip.__version__)
-    if pip_version >= version.parse('6.0'):
-        command.append('--disable-pip-version-check')
-    if pip_version > version.parse('9.0'):
-        command.append('--format=json')
-        output = check_output(command).decode('utf-8')
-        packages = json.loads(output)
-        return packages
+def get_outdated_packages(forwarded, uv=False):
+    extra = []
+    if uv:
+        # uv has no pip version check and always supports JSON output.
+        tool = UV_CMD
+        use_json = True
     else:
-        output = check_output(command).decode('utf-8').strip()
-        packages = parse_legacy(output)
-        return packages
+        tool = PIP_CMD
+        pip_version = version.parse(pip.__version__)
+        if pip_version >= version.parse('6.0'):
+            extra.append('--disable-pip-version-check')
+        use_json = pip_version > version.parse('9.0')
+    command = tool + ['list', '--outdated'] + forwarded + extra
+    if use_json:
+        command.append('--format=json')
+    output = check_output(command).decode('utf-8')
+    return json.loads(output) if use_json else parse_legacy(output.strip())
 
 # Next two functions describe how to collect data for the
 # table. Note how they are not concerned with columns widths.
@@ -344,7 +354,7 @@ def main():
     if args.raw and args.interactive:
         raise SystemExit('--raw and --interactive cannot be used together')
 
-    outdated = get_outdated_packages(list_args)
+    outdated = get_outdated_packages(list_args, args.uv)
     if not outdated and not args.raw:
         logger.info('Everything up-to-date')
         return
@@ -353,7 +363,9 @@ def main():
         if args.preview_only:
             return
     if args.auto:
-        update_packages(outdated, install_args, args.continue_on_fail, args.freeze_outdated_packages)
+        update_packages(
+            outdated, install_args, args.continue_on_fail,
+            args.freeze_outdated_packages, args.uv)
         return
     if args.raw:
         for pkg in outdated:
@@ -378,7 +390,9 @@ def main():
             if answer in ['y', 'a']:
                 selected.append(pkg)
     if selected:
-        update_packages(selected, install_args, args.continue_on_fail, args.freeze_outdated_packages)
+        update_packages(
+            selected, install_args, args.continue_on_fail,
+            args.freeze_outdated_packages, args.uv)
 
 
 if __name__ == '__main__':
