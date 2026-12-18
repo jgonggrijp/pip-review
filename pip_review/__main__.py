@@ -152,60 +152,50 @@ def parse_args():
     return parser.parse_known_args()
 
 
+def split_args(args):
+    """ Split clustered arguments into one option or value per argument.
+
+    Long options with an attached value are split at the first equals
+    sign (--exclude=NAME becomes --exclude NAME, keeping an empty value),
+    combined short flags are split apart (-Uq becomes -U -q) and a short
+    option that takes a value keeps the rest of the cluster as its value
+    (-qcfile.txt becomes -q -c file.txt).
+    """
+    result = []
+    for arg in args:
+        if arg.startswith('--') and '=' in arg:
+            result.extend(arg.split('=', 1))
+        elif arg.startswith('-') and not arg.startswith('--') \
+                and arg != '-':
+            for index, flag in enumerate(arg[1:]):
+                result.append('-' + flag)
+                if flag in SHORT_VALUE_OPTIONS:
+                    value = arg[index + 2:]
+                    if value:
+                        # -c=file.txt and -cfile.txt mean the same.
+                        result.append(value[1:] if value[0] == '=' else value)
+                    break
+        else:
+            result.append(arg)
+    return result
+
+
 def filter_forwards(args, exclude):
     """ Return only the parts of `args` that do not appear in `exclude`. """
     result = []
     # Start with false, because an unknown argument not starting with a dash
     # probably would just trip pip.
     admitted = False
-    # Whether the next argument is the separate value of a short option
-    # that takes one: True to keep it, False to drop it, None if the next
-    # argument is not such a value. The value is consumed even when it
-    # starts with a dash, because pip would take it as the value too.
-    pending_value = None
-    for arg in args:
-        if pending_value is not None:
-            if pending_value:
-                result.append(arg)
-            pending_value = None
-            admitted = False
-        elif not arg.startswith('-') or arg == '-':
+    for arg in split_args(args):
+        if not arg.startswith('-'):
             # assume this belongs with the previous argument.
             if admitted:
                 result.append(arg)
-        elif arg.startswith('--'):
-            if arg[2:].split('=', 1)[0] in exclude:
-                admitted = False
-            else:
-                result.append(arg)
-                # a value attached with '=' is already part of this argument.
-                admitted = '=' not in arg
-        else:
-            # Short options can be combined (-Uq) and can carry an attached
-            # value (-c<file>), so filter them flag by flag instead of
-            # comparing the whole argument against `exclude`.
-            kept = []
+        elif arg.lstrip('-') in exclude:
             admitted = False
-            for index, flag in enumerate(arg[1:]):
-                if flag in exclude:
-                    if flag in SHORT_VALUE_OPTIONS:
-                        # An excluded option that takes a value also takes
-                        # the rest of the cluster with it, or the next
-                        # argument when there is no rest.
-                        if index + 2 == len(arg):
-                            pending_value = False
-                        break
-                    continue
-                kept.append(flag)
-                if flag in SHORT_VALUE_OPTIONS:
-                    # The rest of the cluster is this option's value; with
-                    # no rest, the value is the next argument.
-                    kept.append(arg[index + 2:])
-                    if index + 2 == len(arg):
-                        pending_value = True
-                    break
-            if kept:
-                result.append('-' + ''.join(kept))
+        else:
+            result.append(arg)
+            admitted = True
     return result
 
 
