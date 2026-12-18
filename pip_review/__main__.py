@@ -76,6 +76,10 @@ INSTALL_ONLY = {
     'upgrade', 'upgrade-strategy', 'use-pep517',
 }
 
+# short options that take a value: the rest of the token (`-tfoo`) or
+# the next argument (`-t foo`) is the value, not more flags
+SHORT_VALUE_OPTIONS = {'b', 'c', 'C', 'd', 'e', 'f', 'i', 'r', 't'}
+
 # command that sets up the pip module of the current Python interpreter
 PIP_CMD = [sys.executable, '-m', 'pip']
 
@@ -151,17 +155,43 @@ def filter_forwards(args, exclude):
     # Start with false, because an unknown argument not starting with a dash
     # probably would just trip pip.
     admitted = False
+    # Whether the previous argument was a short option that takes a value
+    # and is still waiting for it. The next token is that value, even if it
+    # starts with a dash, and it is kept exactly when the option was.
+    pending_value = False
     for arg in args:
-        if not arg.startswith('-'):
-            # assume this belongs with the previous argument.
+        if pending_value:
+            pending_value = False
             if admitted:
                 result.append(arg)
-        elif arg.lstrip('-').split('=', 1)[0] in exclude:
+        elif arg.startswith('--'):
+            if arg[2:].split('=', 1)[0] in exclude:
+                admitted = False
+            else:
+                result.append(arg)
+                # a value attached with '=' is already part of this argument.
+                admitted = '=' not in arg
+        elif arg.startswith('-') and len(arg) > 1:
+            # Short options can be clustered, e.g. `-Uo`, so filter them
+            # flag by flag instead of comparing the whole token.
+            kept = []
             admitted = False
-        else:
+            for index, flag in enumerate(arg[1:], start=1):
+                if flag in SHORT_VALUE_OPTIONS:
+                    # The rest of the token is this option's value, as in
+                    # `-tfoo`; if there is none, the next token is.
+                    pending_value = index == len(arg) - 1
+                    if flag not in exclude:
+                        kept.append(arg[index:])
+                        admitted = pending_value
+                    break
+                if flag not in exclude:
+                    kept.append(flag)
+            if kept:
+                result.append('-' + ''.join(kept))
+        elif admitted:
+            # assume this belongs with the previous argument.
             result.append(arg)
-            # a value attached with '=' is already part of this argument.
-            admitted = '=' not in arg
     return result
 
 
