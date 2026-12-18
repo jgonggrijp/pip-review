@@ -57,46 +57,94 @@ def test_filter_forwards_drops_value_of_excluded_option_only():
         '--pre', '--timeout', '5']
 
 
-def test_filter_forwards_filters_clustered_short_options():
-    assert pr.filter_forwards(['-Uo'], pr.LIST_ONLY) == ['-U']
-    assert pr.filter_forwards(['-Uo'], pr.INSTALL_ONLY) == ['-o']
-    assert pr.filter_forwards(['-oU'], pr.LIST_ONLY) == ['-U']
-    assert pr.filter_forwards(['-oU'], pr.INSTALL_ONLY) == ['-o']
-
-
-def test_filter_forwards_keeps_value_of_clustered_short_option():
-    args = ['-Ut', 'target-dir']
-    assert pr.filter_forwards(args, pr.LIST_ONLY) == args
-    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == []
-
-
-def test_filter_forwards_drops_value_after_kept_cluster_flag():
-    args = ['-ot', 'target-dir']
-    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['-o']
-    assert pr.filter_forwards(args, pr.LIST_ONLY) == ['-t', 'target-dir']
-
-
-def test_filter_forwards_treats_rest_of_token_as_short_value():
-    assert pr.filter_forwards(['-tU'], pr.LIST_ONLY) == ['-tU']
-    assert pr.filter_forwards(['-tU'], pr.INSTALL_ONLY) == []
-    assert pr.filter_forwards(['-Utfoo'], pr.LIST_ONLY) == ['-Utfoo']
-    assert pr.filter_forwards(['-Utfoo'], pr.INSTALL_ONLY) == []
-
-
-def test_filter_forwards_consumes_dash_value_of_short_option():
-    args = ['-t', '-target-dir', '--user']
-    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['--user']
-    assert pr.filter_forwards(args, pr.LIST_ONLY) == args
-
-
-def test_filter_forwards_keeps_shared_short_option_value():
-    args = ['-i', 'https://example.com/simple', '-U']
-    assert pr.filter_forwards(args, pr.LIST_ONLY) == args
-    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == args[:-1]
-
-
 def test_filter_forwards_drops_leading_positional():
     assert pr.filter_forwards(['stray'], pr.LIST_ONLY) == []
+
+
+def test_filter_forwards_drops_attached_short_option_value():
+    # pip accepts -c<file> as well as -c <file>; the attached form must
+    # not leak an install-only option into `pip list`.
+    args = ['-cconstraints.txt', '--user']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['--user']
+
+
+def test_filter_forwards_drops_excluded_option_from_cluster():
+    # Combined short flags: only the excluded flag is removed.
+    assert pr.filter_forwards(['-Uq'], pr.INSTALL_ONLY) == ['-q']
+    assert pr.filter_forwards(['-qU'], pr.INSTALL_ONLY) == ['-q']
+    assert pr.filter_forwards(['-lo'], pr.LIST_ONLY) == []
+    assert pr.filter_forwards(['-lq'], pr.LIST_ONLY) == ['-q']
+    assert pr.filter_forwards(['-qUl'], pr.INSTALL_ONLY) == ['-ql']
+
+
+def test_filter_forwards_cluster_value_option_drops_its_value():
+    args = ['-qc', 'constraints.txt', '--user']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['-q', '--user']
+
+
+def test_filter_forwards_keeps_attached_value_of_kept_option():
+    # The value of a kept option is not a cluster of flags, even when it
+    # contains letters that would be excluded on their own.
+    args = ['-ihttps://example.com/Uc']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == args
+    args = ['-i', 'https://example.com']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == args
+
+
+def test_filter_forwards_separate_value_starting_with_dash():
+    # The separate value of an option that takes one is consumed as the
+    # value even when it starts with a dash, as pip would take it too: it
+    # must neither leak past an excluded option nor be filtered away from
+    # a kept one.
+    assert pr.filter_forwards(['-qc', '-lo'], pr.INSTALL_ONLY) == ['-q']
+    assert pr.filter_forwards(['-c', '-lo', '--user'], pr.INSTALL_ONLY) == [
+        '--user']
+    assert pr.filter_forwards(['-f', '-lo'], pr.LIST_ONLY) == ['-f', '-lo']
+    assert pr.filter_forwards(['-qf', '-lo'], pr.LIST_ONLY) == [
+        '-qf', '-lo']
+
+
+@pytest.mark.parametrize('flag', 'bCcrt')
+def test_filter_forwards_excluded_short_value_options(flag):
+    # Every install-only short option that takes a value drops its value
+    # in attached and separate form alike.
+    args = ['-q' + flag, '-lo']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['-q']
+    assert pr.filter_forwards(['-' + flag + 'value'], pr.INSTALL_ONLY) == []
+
+
+@pytest.mark.parametrize('flag', 'efi')
+def test_filter_forwards_kept_short_value_options(flag):
+    # The short options that take a value and are forwarded to both pip
+    # commands keep their value verbatim, attached or separate.
+    args = ['-' + flag, '-lo']
+    assert pr.filter_forwards(args, pr.LIST_ONLY) == args
+    args = ['-' + flag + 'Uc']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == args
+
+
+def test_filter_forwards_cluster_and_equals_edge_cases():
+    assert pr.filter_forwards(['-qcfile'], pr.INSTALL_ONLY) == ['-q']
+    args = ['-Uqfhttps://x/Uc']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == [
+        '-qfhttps://x/Uc']
+    # A cluster of only excluded flags leaves no orphan dash behind.
+    assert pr.filter_forwards(['-UUI'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['-c=file.txt'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['-c=file.txt'], pr.LIST_ONLY) == [
+        '-c=file.txt']
+    assert pr.filter_forwards(
+        ['--constraint=file.txt'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(
+        ['--constraint=file.txt'], pr.LIST_ONLY) == [
+            '--constraint=file.txt']
+
+
+def test_filter_forwards_missing_value_does_not_raise():
+    assert pr.filter_forwards(['-qc'], pr.INSTALL_ONLY) == ['-q']
+    assert pr.filter_forwards(['-c'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['-f'], pr.LIST_ONLY) == ['-f']
+    assert pr.filter_forwards(['-qf'], pr.LIST_ONLY) == ['-qf']
 
 
 def test_option_sets_do_not_overlap():
