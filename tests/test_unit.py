@@ -57,6 +57,44 @@ def test_filter_forwards_drops_value_of_excluded_option_only():
         '--pre', '--timeout', '5']
 
 
+def test_filter_forwards_filters_clustered_short_options():
+    assert pr.filter_forwards(['-Uo'], pr.LIST_ONLY) == ['-U']
+    assert pr.filter_forwards(['-Uo'], pr.INSTALL_ONLY) == ['-o']
+    assert pr.filter_forwards(['-oU'], pr.LIST_ONLY) == ['-U']
+    assert pr.filter_forwards(['-oU'], pr.INSTALL_ONLY) == ['-o']
+
+
+def test_filter_forwards_keeps_value_of_clustered_short_option():
+    args = ['-Ut', 'target-dir']
+    assert pr.filter_forwards(args, pr.LIST_ONLY) == args
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == []
+
+
+def test_filter_forwards_drops_value_after_kept_cluster_flag():
+    args = ['-ot', 'target-dir']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['-o']
+    assert pr.filter_forwards(args, pr.LIST_ONLY) == ['-t', 'target-dir']
+
+
+def test_filter_forwards_treats_rest_of_token_as_short_value():
+    assert pr.filter_forwards(['-tU'], pr.LIST_ONLY) == ['-tU']
+    assert pr.filter_forwards(['-tU'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['-Utfoo'], pr.LIST_ONLY) == ['-Utfoo']
+    assert pr.filter_forwards(['-Utfoo'], pr.INSTALL_ONLY) == []
+
+
+def test_filter_forwards_consumes_dash_value_of_short_option():
+    args = ['-t', '-target-dir', '--user']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['--user']
+    assert pr.filter_forwards(args, pr.LIST_ONLY) == args
+
+
+def test_filter_forwards_keeps_shared_short_option_value():
+    args = ['-i', 'https://example.com/simple', '-U']
+    assert pr.filter_forwards(args, pr.LIST_ONLY) == args
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == args[:-1]
+
+
 def test_filter_forwards_drops_leading_positional():
     assert pr.filter_forwards(['stray'], pr.LIST_ONLY) == []
 
