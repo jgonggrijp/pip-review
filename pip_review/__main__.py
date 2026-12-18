@@ -76,8 +76,11 @@ INSTALL_ONLY = {
     'upgrade', 'upgrade-strategy', 'use-pep517',
 }
 
-# short options that take a value: the rest of the token (`-tfoo`) or
-# the next argument (`-t foo`) is the value, not more flags
+# Short pip options that take a value, so in a cluster such as -qc<file>
+# everything after the option is its value rather than more flags:
+# -r/--requirement, -c/--constraint, -e/--editable (install), -t/--target,
+# -C/--config-settings, -i/--index-url and -f/--find-links, plus the legacy
+# -b/--build and -d/--download.
 SHORT_VALUE_OPTIONS = {'b', 'c', 'C', 'd', 'e', 'f', 'i', 'r', 't'}
 
 # command that sets up the pip module of the current Python interpreter
@@ -155,13 +158,19 @@ def filter_forwards(args, exclude):
     # Start with false, because an unknown argument not starting with a dash
     # probably would just trip pip.
     admitted = False
-    # Whether the previous argument was a short option that takes a value
-    # and is still waiting for it. The next token is that value, even if it
-    # starts with a dash, and it is kept exactly when the option was.
-    pending_value = False
+    # Whether the next argument is the separate value of a short option
+    # that takes one: True to keep it, False to drop it, None if the next
+    # argument is not such a value. The value is consumed even when it
+    # starts with a dash, because pip would take it as the value too.
+    pending_value = None
     for arg in args:
-        if pending_value:
-            pending_value = False
+        if pending_value is not None:
+            if pending_value:
+                result.append(arg)
+            pending_value = None
+            admitted = False
+        elif not arg.startswith('-') or arg == '-':
+            # assume this belongs with the previous argument.
             if admitted:
                 result.append(arg)
         elif arg.startswith('--'):
@@ -171,27 +180,32 @@ def filter_forwards(args, exclude):
                 result.append(arg)
                 # a value attached with '=' is already part of this argument.
                 admitted = '=' not in arg
-        elif arg.startswith('-') and len(arg) > 1:
-            # Short options can be clustered, e.g. `-Uo`, so filter them
-            # flag by flag instead of comparing the whole token.
+        else:
+            # Short options can be combined (-Uq) and can carry an attached
+            # value (-c<file>), so filter them flag by flag instead of
+            # comparing the whole argument against `exclude`.
             kept = []
             admitted = False
-            for index, flag in enumerate(arg[1:], start=1):
+            for index, flag in enumerate(arg[1:]):
+                if flag in exclude:
+                    if flag in SHORT_VALUE_OPTIONS:
+                        # An excluded option that takes a value also takes
+                        # the rest of the cluster with it, or the next
+                        # argument when there is no rest.
+                        if index + 2 == len(arg):
+                            pending_value = False
+                        break
+                    continue
+                kept.append(flag)
                 if flag in SHORT_VALUE_OPTIONS:
-                    # The rest of the token is this option's value, as in
-                    # `-tfoo`; if there is none, the next token is.
-                    pending_value = index == len(arg) - 1
-                    if flag not in exclude:
-                        kept.append(arg[index:])
-                        admitted = pending_value
+                    # The rest of the cluster is this option's value; with
+                    # no rest, the value is the next argument.
+                    kept.append(arg[index + 2:])
+                    if index + 2 == len(arg):
+                        pending_value = True
                     break
-                if flag not in exclude:
-                    kept.append(flag)
             if kept:
                 result.append('-' + ''.join(kept))
-        elif admitted:
-            # assume this belongs with the previous argument.
-            result.append(arg)
     return result
 
 
