@@ -232,13 +232,25 @@ def update_packages(packages, forwarded, continue_on_fail, freeze_outdated_packa
 
     if not continue_on_fail:
         upgrade_cmd += ['{0}'.format(pkg['name']) for pkg in packages]
-        subprocess.call(upgrade_cmd, stdout=sys.stdout, stderr=sys.stderr)
+        returncode = subprocess.call(
+            upgrade_cmd, stdout=sys.stdout, stderr=sys.stderr)
+        if returncode:
+            # pip already printed its own error; report the failure to
+            # the caller instead of exiting as if the upgrade succeeded.
+            raise SystemExit(returncode)
         return
 
+    failures = []
     for pkg in packages:
         upgrade_cmd += ['{0}'.format(pkg['name'])]
-        subprocess.call(upgrade_cmd, stdout=sys.stdout, stderr=sys.stderr)
+        returncode = subprocess.call(
+            upgrade_cmd, stdout=sys.stdout, stderr=sys.stderr)
+        if returncode:
+            failures.append(returncode)
         upgrade_cmd.pop()
+    if failures:
+        # Every package was attempted; exit with the first failure.
+        raise SystemExit(failures[0])
 
 
 def confirm(question):
@@ -344,7 +356,13 @@ def main():
     if args.raw and args.interactive:
         raise SystemExit('--raw and --interactive cannot be used together')
 
-    outdated = get_outdated_packages(list_args)
+    try:
+        outdated = get_outdated_packages(list_args)
+    except subprocess.CalledProcessError as error:
+        # check_output does not capture stderr, so pip has already
+        # printed its own error; exit with pip's status instead of
+        # dumping a traceback and reporting a generic failure.
+        raise SystemExit(error.returncode)
     if not outdated and not args.raw:
         logger.info('Everything up-to-date')
         return
