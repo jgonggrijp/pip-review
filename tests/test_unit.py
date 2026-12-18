@@ -297,6 +297,53 @@ def test_no_freeze_writes_nothing(pip_calls, tmpdir):
     assert not tmpdir.join('requirements.txt').check()
 
 
+def test_install_failure_exits_with_pip_status(mocker):
+    mocker.patch.object(pr.subprocess, 'call', return_value=2)
+    with pytest.raises(SystemExit) as excinfo:
+        pr.update_packages(PACKAGES, [], False, False)
+    assert excinfo.value.code == 2
+
+
+def test_continue_on_fail_tries_all_then_exits_with_first_failure(mocker):
+    call = mocker.patch.object(
+        pr.subprocess, 'call', side_effect=[2, 1])
+    with pytest.raises(SystemExit) as excinfo:
+        pr.update_packages(PACKAGES, [], True, False)
+    assert excinfo.value.code == 2
+    assert call.call_count == len(PACKAGES)
+
+
+@pytest.mark.parametrize('statuses', [[2, 0], [2, 3]])
+def test_continue_on_fail_exits_with_first_failure(mocker, statuses):
+    # A later success (or a different later failure) must not mask the
+    # first failure's status.
+    call = mocker.patch.object(
+        pr.subprocess, 'call', side_effect=statuses)
+    with pytest.raises(SystemExit) as excinfo:
+        pr.update_packages(PACKAGES, [], True, False)
+    assert excinfo.value.code == 2
+    assert call.call_count == len(PACKAGES)
+
+
+def test_install_failure_is_fail_fast_single_call(mocker):
+    # Without --continue-on-fail there is one combined pip call, so a
+    # failure surfaces immediately with no per-package retries.
+    call = mocker.patch.object(pr.subprocess, 'call', return_value=2)
+    with pytest.raises(SystemExit) as excinfo:
+        pr.update_packages(PACKAGES, [], False, False)
+    assert excinfo.value.code == 2
+    assert call.call_count == 1
+
+
+def test_install_oserror_is_not_swallowed(mocker):
+    # Only pip's exit status is translated; a failure to even launch
+    # pip must propagate rather than become a SystemExit.
+    mocker.patch.object(
+        pr.subprocess, 'call', side_effect=OSError('no pip'))
+    with pytest.raises(OSError):
+        pr.update_packages(PACKAGES, [], False, False)
+
+
 # logging
 
 @pytest.fixture
@@ -492,6 +539,28 @@ def test_main_raw_with_nothing_outdated_prints_nothing(run_main):
 def test_main_raw_and_interactive_conflict(run_main):
     with pytest.raises(SystemExit):
         run_main('--raw', '--interactive')
+
+
+def test_main_pip_list_failure_exits_with_pip_status(mocker, monkeypatch):
+    # pip has already printed its own error (check_output does not capture
+    # stderr), so main should exit with pip's status, not a traceback.
+    monkeypatch.setattr(sys, 'argv', ['pip-review'])
+    mocker.patch.object(pr, 'setup_logging', return_value=mocker.Mock())
+    mocker.patch.object(
+        pr, 'get_outdated_packages',
+        side_effect=subprocess.CalledProcessError(2, 'pip list'))
+    with pytest.raises(SystemExit) as excinfo:
+        pr.main()
+    assert excinfo.value.code == 2
+
+
+def test_main_other_errors_are_not_swallowed(mocker, monkeypatch):
+    monkeypatch.setattr(sys, 'argv', ['pip-review'])
+    mocker.patch.object(pr, 'setup_logging', return_value=mocker.Mock())
+    mocker.patch.object(
+        pr, 'get_outdated_packages', side_effect=ValueError('bad json'))
+    with pytest.raises(ValueError):
+        pr.main()
 
 
 def test_main_preview_shows_table_then_lists(run_main):
