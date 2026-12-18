@@ -61,6 +61,44 @@ def test_filter_forwards_drops_leading_positional():
     assert pr.filter_forwards(['stray'], pr.LIST_ONLY) == []
 
 
+@pytest.mark.parametrize('args, expected', [
+    (['--exclude=NAME'], ['--exclude', 'NAME']),
+    # Only the first equals sign splits, and an empty value is kept.
+    (['--timeout=30=60'], ['--timeout', '30=60']),
+    (['--exclude='], ['--exclude', '']),
+    (['-Uq'], ['-U', '-q']),
+    (['-qcfile.txt'], ['-q', '-c', 'file.txt']),
+    (['-c=file.txt'], ['-c', 'file.txt']),
+    (['-ihttps://example.com/Uc'], ['-i', 'https://example.com/Uc']),
+    (['-qf'], ['-q', '-f']),
+    (['--user', 'stray', '-'], ['--user', 'stray', '-']),
+])
+def test_split_args(args, expected):
+    assert pr.split_args(args) == expected
+
+
+def test_filter_forwards_clustered_options():
+    # pip accepts -c<file> and combined flags such as -Uq; neither may
+    # leak an install-only option into `pip list`.
+    args = ['-cconstraints.txt', '--user']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['--user']
+    assert pr.filter_forwards(['-Uq'], pr.INSTALL_ONLY) == ['-q']
+    assert pr.filter_forwards(['-lo'], pr.LIST_ONLY) == []
+    args = ['-qc', 'constraints.txt', '--user']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == ['-q', '--user']
+    # The attached value of a kept option is not a cluster of flags.
+    args = ['-fhttps://example.com/Uc']
+    assert pr.filter_forwards(args, pr.INSTALL_ONLY) == [
+        '-f', 'https://example.com/Uc']
+
+
+def test_filter_forwards_equals_options():
+    args = ['--exclude=foo', '--user']
+    assert pr.filter_forwards(args, pr.LIST_ONLY) == ['--user']
+    assert pr.filter_forwards(['--timeout=30'], pr.LIST_ONLY) == [
+        '--timeout', '30']
+
+
 def test_option_sets_do_not_overlap():
     assert pr.LIST_ONLY & pr.INSTALL_ONLY == set()
 

@@ -76,6 +76,13 @@ INSTALL_ONLY = {
     'upgrade', 'upgrade-strategy', 'use-pep517',
 }
 
+# Short pip options that take a value, so in a cluster such as -qc<file>
+# everything after the option is its value rather than more flags:
+# -r/--requirement, -c/--constraint, -e/--editable (install), -t/--target,
+# -C/--config-settings, -i/--index-url and -f/--find-links, plus the legacy
+# -b/--build and -d/--download.
+SHORT_VALUE_OPTIONS = {'b', 'c', 'C', 'd', 'e', 'f', 'i', 'r', 't'}
+
 # command that sets up the pip module of the current Python interpreter
 PIP_CMD = [sys.executable, '-m', 'pip']
 
@@ -145,23 +152,50 @@ def parse_args():
     return parser.parse_known_args()
 
 
+def split_args(args):
+    """ Split clustered arguments into one option or value per argument.
+
+    Long options with an attached value are split at the first equals
+    sign (--exclude=NAME becomes --exclude NAME, keeping an empty value),
+    combined short flags are split apart (-Uq becomes -U -q) and a short
+    option that takes a value keeps the rest of the cluster as its value
+    (-qcfile.txt becomes -q -c file.txt).
+    """
+    result = []
+    for arg in args:
+        if arg.startswith('--') and '=' in arg:
+            result.extend(arg.split('=', 1))
+        elif arg.startswith('-') and not arg.startswith('--') \
+                and arg != '-':
+            for index, flag in enumerate(arg[1:]):
+                result.append('-' + flag)
+                if flag in SHORT_VALUE_OPTIONS:
+                    value = arg[index + 2:]
+                    if value:
+                        # -c=file.txt and -cfile.txt mean the same.
+                        result.append(value[1:] if value[0] == '=' else value)
+                    break
+        else:
+            result.append(arg)
+    return result
+
+
 def filter_forwards(args, exclude):
     """ Return only the parts of `args` that do not appear in `exclude`. """
     result = []
     # Start with false, because an unknown argument not starting with a dash
     # probably would just trip pip.
     admitted = False
-    for arg in args:
+    for arg in split_args(args):
         if not arg.startswith('-'):
             # assume this belongs with the previous argument.
             if admitted:
                 result.append(arg)
-        elif arg.lstrip('-').split('=', 1)[0] in exclude:
+        elif arg.lstrip('-') in exclude:
             admitted = False
         else:
             result.append(arg)
-            # a value attached with '=' is already part of this argument.
-            admitted = '=' not in arg
+            admitted = True
     return result
 
 
