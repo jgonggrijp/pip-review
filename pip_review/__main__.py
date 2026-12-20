@@ -153,28 +153,25 @@ def parse_args():
 
 
 def split_args(args):
-    """ Split clustered arguments into one option or value per argument.
+    """ Split clustered short flags into one flag per argument.
 
-    Long options with an attached value are split at the first equals
-    sign (--exclude=NAME becomes --exclude NAME, keeping an empty value),
-    combined short flags are split apart (-Uq becomes -U -q) and a short
-    option that takes a value keeps the rest of the cluster as its value
-    (-qcfile.txt becomes -q -c file.txt).
+    Combined short flags are split apart (-Uq becomes -U -q). A short
+    option that takes a value keeps the rest of the cluster attached
+    (-qcfile.txt becomes -q -cfile.txt, and -c=file.txt stays as it is),
+    as do long options with an equals-attached value (--timeout=30).
+    Keeping attached values attached means a value that starts with a
+    dash (--exclude=-foo, -c-foo.txt) is never mistaken for an option.
     """
     result = []
     for arg in args:
-        if arg.startswith('--') and '=' in arg:
-            result.extend(arg.split('=', 1))
-        elif arg.startswith('-') and not arg.startswith('--') \
-                and arg != '-':
+        if arg.startswith('-') and not arg.startswith('--') and arg != '-':
             for index, flag in enumerate(arg[1:]):
-                result.append('-' + flag)
                 if flag in SHORT_VALUE_OPTIONS:
-                    value = arg[index + 2:]
-                    if value:
-                        # -c=file.txt and -cfile.txt mean the same.
-                        result.append(value[1:] if value[0] == '=' else value)
+                    result.append('-' + arg[index + 1:])
                     break
+                result.append('-' + flag)
+            else:
+                continue
         else:
             result.append(arg)
     return result
@@ -191,11 +188,22 @@ def filter_forwards(args, exclude):
             # assume this belongs with the previous argument.
             if admitted:
                 result.append(arg)
-        elif arg.lstrip('-') in exclude:
+        elif arg.startswith('--'):
+            if arg[2:].split('=', 1)[0] in exclude:
+                admitted = False
+            else:
+                result.append(arg)
+                # a value attached with '=' is already part of this argument.
+                admitted = '=' not in arg
+        elif arg[1:2] in exclude:
+            # After split_args, a short argument is either a lone flag
+            # or a value-taking option with its value still attached
+            # (-cfile.txt, -c=file.txt), so the first letter names it.
             admitted = False
         else:
             result.append(arg)
-            admitted = True
+            # an attached value is already part of this argument.
+            admitted = len(arg) <= 2
     return result
 
 

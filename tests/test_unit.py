@@ -62,14 +62,15 @@ def test_filter_forwards_drops_leading_positional():
 
 
 @pytest.mark.parametrize('args, expected', [
-    (['--exclude=NAME'], ['--exclude', 'NAME']),
-    # Only the first equals sign splits, and an empty value is kept.
-    (['--timeout=30=60'], ['--timeout', '30=60']),
-    (['--exclude='], ['--exclude', '']),
+    # Equals-attached values stay attached, empty ones included.
+    (['--exclude=NAME'], ['--exclude=NAME']),
+    (['--timeout=30=60'], ['--timeout=30=60']),
+    (['--exclude='], ['--exclude=']),
     (['-Uq'], ['-U', '-q']),
-    (['-qcfile.txt'], ['-q', '-c', 'file.txt']),
-    (['-c=file.txt'], ['-c', 'file.txt']),
-    (['-ihttps://example.com/Uc'], ['-i', 'https://example.com/Uc']),
+    # A value-taking short option keeps its value attached.
+    (['-qcfile.txt'], ['-q', '-cfile.txt']),
+    (['-c=file.txt'], ['-c=file.txt']),
+    (['-ihttps://example.com/Uc'], ['-ihttps://example.com/Uc']),
     (['-qf'], ['-q', '-f']),
     (['--user', 'stray', '-'], ['--user', 'stray', '-']),
 ])
@@ -89,14 +90,39 @@ def test_filter_forwards_clustered_options():
     # The attached value of a kept option is not a cluster of flags.
     args = ['-fhttps://example.com/Uc']
     assert pr.filter_forwards(args, pr.INSTALL_ONLY) == [
-        '-f', 'https://example.com/Uc']
+        '-fhttps://example.com/Uc']
 
 
 def test_filter_forwards_equals_options():
+    # Equals-attached values stay attached (tests/review.t pins this),
+    # and a stray positional after one is not its value.
     args = ['--exclude=foo', '--user']
     assert pr.filter_forwards(args, pr.LIST_ONLY) == ['--user']
     assert pr.filter_forwards(['--timeout=30'], pr.LIST_ONLY) == [
-        '--timeout', '30']
+        '--timeout=30']
+    assert pr.filter_forwards(['--timeout=30', 'x'], pr.INSTALL_ONLY) == [
+        '--timeout=30']
+    assert pr.filter_forwards(['--constraint=c.txt'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['--constraint=c.txt'], pr.LIST_ONLY) == [
+        '--constraint=c.txt']
+    # Short options accept an equals sign too: -c=file means -c file.
+    assert pr.filter_forwards(['-c=file.txt'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['-c=file.txt'], pr.LIST_ONLY) == [
+        '-c=file.txt']
+    assert pr.filter_forwards(['-qc=file.txt'], pr.INSTALL_ONLY) == ['-q']
+
+
+def test_filter_forwards_dash_leading_attached_values():
+    # An attached value starting with a dash is a value, not an option:
+    # splitting it out must not leak it past an excluded option.
+    assert pr.filter_forwards(['--exclude=-foo'], pr.LIST_ONLY) == []
+    assert pr.filter_forwards(['-c-foo.txt'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['-c=-foo.txt'], pr.INSTALL_ONLY) == []
+    assert pr.filter_forwards(['-qc-foo.txt'], pr.INSTALL_ONLY) == ['-q']
+    # Kept options keep such values attached, as pip received them.
+    assert pr.filter_forwards(['--timeout=-30'], pr.LIST_ONLY) == [
+        '--timeout=-30']
+    assert pr.filter_forwards(['-c-foo.txt'], pr.LIST_ONLY) == ['-c-foo.txt']
 
 
 def test_option_sets_do_not_overlap():
