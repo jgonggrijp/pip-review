@@ -543,6 +543,41 @@ def test_main_auto_passes_options_through(run_main):
         OUTDATED, ['--user', '--force-reinstall'], True, True, False)
 
 
+@pytest.mark.parametrize('pip_version,forward_to_list', [
+    ('1.5.6', False), ('26.1.2', False), ('26.2rc1', False),
+    ('26.2', True), ('26.3', True),
+])
+@pytest.mark.parametrize('flag', [
+    ['--only-binary', ':all:'],
+    ['--only-binary=:all:'],
+    ['--no-binary', 'alpha'],
+    ['--no-binary=alpha'],
+    ['--prefer-binary'],
+    ['--uploaded-prior-to', '2026-01-01'],
+    ['--uploaded-prior-to=2026-01-01'],
+])
+def test_main_routes_candidate_options(
+        run_main, monkeypatch, pip_version, forward_to_list, flag):
+    monkeypatch.setattr(pr.pip, '__version__', pip_version)
+    result = run_main('--auto', '--user', *(flag + ['--timeout', '5']))
+    expected = ['--user'] + (flag if forward_to_list else [])
+    result.get.assert_called_once_with(expected + ['--timeout', '5'], False)
+    result.update.assert_called_once_with(
+        OUTDATED, ['--user'] + flag + ['--timeout', '5'],
+        False, False, False)
+
+
+@pytest.mark.parametrize('pip_version', ['26.1.2', '26.2'])
+def test_main_uv_keeps_binary_options_install_only(
+        run_main, monkeypatch, pip_version):
+    monkeypatch.setattr(pr.pip, '__version__', pip_version)
+    flags = ['--only-binary', ':all:', '--no-binary=alpha']
+    result = run_main('--uv', '--auto', *flags)
+    result.get.assert_called_once_with([], True)
+    result.update.assert_called_once_with(
+        OUTDATED, flags, False, False, True)
+
+
 def test_main_interactive_installs_selected_only(run_main):
     result = run_main('--interactive', answers=['y', 'n'])
     result.update.assert_called_once_with(

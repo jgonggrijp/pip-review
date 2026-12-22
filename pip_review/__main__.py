@@ -73,7 +73,12 @@ INSTALL_ONLY = {
     'progress-bar', 'python-version', 'r', 'report', 'require-hashes',
     'requirement', 'requirements-from-script', 'root', 'root-user-action',
     'source', 'source-dir', 'source-directory', 'src', 't', 'target', 'U',
-    'upgrade', 'upgrade-strategy', 'use-pep517',
+    'upgrade', 'upgrade-strategy', 'uploaded-prior-to', 'use-pep517',
+}
+
+# pip list only respects these candidate-selection options from pip 26.2.
+PIP_26_2_LIST_OPTIONS = {
+    'no-binary', 'only-binary', 'prefer-binary', 'uploaded-prior-to',
 }
 
 # command that sets up the pip module of the current Python interpreter
@@ -347,7 +352,10 @@ def get_pypi_info(name, release, timeout=10):
 
 def main():
     args, forwarded = parse_args()
-    list_args = filter_forwards(forwarded, INSTALL_ONLY)
+    install_only = INSTALL_ONLY
+    if not args.uv and version.parse(pip.__version__) >= version.parse('26.2'):
+        install_only = INSTALL_ONLY - PIP_26_2_LIST_OPTIONS
+    list_args = filter_forwards(forwarded, install_only)
     install_args = filter_forwards(forwarded, LIST_ONLY)
     logger = setup_logging(args.verbose)
 
